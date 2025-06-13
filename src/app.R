@@ -35,7 +35,11 @@ get_cols_with_reads <- function(prefixes) {
 }
 
 
-ui <- fluidPage(
+ui <- tagList(
+  tags$head(
+    tags$title("Taxa Co-occurrence Explorer")  # <- This sets the tab title
+  ),
+  fluidPage(
   titlePanel("Taxa Co-occurrence Viewer"),
   
   sidebarLayout(
