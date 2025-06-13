@@ -17,9 +17,6 @@ library(ggplot2)
 library(munsell)
 library(dplyr)
 
-#install.packages("remotes")
-#remotes::install_github("krassowski/complex-upset")
-
 df <- read.csv("R1_R2_NCBI_PhyloNorway.csv")
 prefixes <- c("NCBI.", "PhyloNorway.")
 
