@@ -1,5 +1,5 @@
-# HTS Explorer (Name pending)
-Access here: https://lovelace.cluster.earlham.edu/hts-explorer/build/
+# Taxa Co-occurrence Viewer
+Access here: https://lovelace.cluster.earlham.edu/taxa-co-occurrence-viewer/build/
 
 
 # Scripts
