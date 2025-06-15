@@ -44,13 +44,14 @@ ui <- fluidPage(
       
       uiOutput("column_selector"),
       
-      radioButtons("filter_type", "Show taxa that:",
+      radioButtons("filter_type", "Show taxa that...",
                    choices = list(
                      "Have reads in selected columns (any overlap)" = "any_overlap",
-                     "Have reads only in selected columns (no others)" = "only_selected",
-                     "Have reads in all selected columns (and no others)" = "all_selected_only"
+                     "Have reads in all selected columns" = "all_selected",
+                     "Have reads in all selected columns and no others" = "only_selected"
                    ),
-                   selected = "only_selected"),
+                   selected = "any_overlap"
+      ),
       helpText("‘Only’ = no other columns have reads.\n‘Exactly’ = reads only in selected, and all selected must be involved."),
       
       checkboxInput("sort_abundance", "Sort taxa table by total reads", TRUE),
@@ -93,28 +94,22 @@ server <- function(input, output, session) {
   filtered_data <- reactive({
     req(input$selected_cols)
     
-    #all_cols <- get_cols_with_reads(input$prefix) # old code for making the user select only one database and not both
     all_cols <- get_cols_with_reads(input$prefix_choice)
     selected_cols <- input$selected_cols
     other_cols <- setdiff(all_cols, selected_cols)
     
     df_logic <- df %>%
       mutate(
-        selected_reads = rowSums(select(., all_of(selected_cols)) > 0),
-        others_reads   = rowSums(select(., all_of(other_cols)) > 0),
-        total_selected = rowSums(select(., all_of(selected_cols)), na.rm = TRUE)
+        # Boolean logic for what columns have reads > 0
+        in_all_selected = rowSums(select(., all_of(selected_cols)) > 0) == length(selected_cols),
+        in_any_selected = rowSums(select(., all_of(selected_cols)) > 0) > 0,
+        in_other_cols   = rowSums(select(., all_of(other_cols)) > 0) > 0,
+        total_selected  = rowSums(select(., all_of(selected_cols)), na.rm = TRUE)
       ) %>%
       mutate(category = case_when(
-        input$filter_type == "any_overlap" &
-          selected_reads > 0 ~ "Selected + maybe others",
-        
-        input$filter_type == "only_selected" &
-          selected_reads > 0 & others_reads == 0 ~ "Only Selected",
-        
-        input$filter_type == "all_selected_only" &
-          others_reads == 0 &
-          selected_reads == length(selected_cols) ~ "All Selected Only",
-        
+        input$filter_type == "any_overlap" & in_any_selected ~ "Any Overlap",
+        input$filter_type == "all_selected" & in_all_selected ~ "All Selected",
+        input$filter_type == "only_selected" & in_all_selected & !in_other_cols ~ "Only Selected",
         TRUE ~ NA_character_
       )) %>%
       filter(!is.na(category))
