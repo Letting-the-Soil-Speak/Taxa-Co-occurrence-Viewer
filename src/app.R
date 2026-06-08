@@ -199,6 +199,9 @@
 #       Downloads the current UpSet plot.
 #   - Download Venn Diagram (PNG):
 #       Downloads the current Venn diagram.
+#   - Download Damage Plot (PNG):
+#       Downloads the current DNA damage summary plot if ds_avg values are
+#       available.
 #
 # Color palette:
 # The app uses the Okabe-Ito color palette for up to 8 samples. This palette is
@@ -227,17 +230,48 @@
 #
 # ==============================================================================
 
-library(shiny)
-library(tidyverse)
-library(ComplexUpset)
-library(patchwork)
-library(ggvenn)
+# library(shiny)
+# library(tidyverse)
+# library(ComplexUpset)
+# library(patchwork)
+# library(ggvenn)
+
+# ---------- packages ----------
+
+required_packages <- c(
+  "shiny",
+  "tidyverse",
+  "ComplexUpset",
+  "patchwork",
+  "ggvenn",
+  "scales"
+)
+
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+
+if (length(missing_packages) > 0) {
+  message(
+    "Installing missing package(s): ",
+    paste(missing_packages, collapse = ", ")
+  )
+  
+  install.packages(missing_packages, repos = "https://cloud.r-project.org")
+}
+
+invisible(lapply(required_packages, function(pkg) {
+  suppressPackageStartupMessages(
+    library(pkg, character.only = TRUE)
+  )
+}))
 
 # ---------- package versions ----------
-# These are printed when the app starts so the package versions used for a run
+# These are printed when the app starts so the R/package versions used for a run
 # can be recorded for reproducibility.
 
-cat("\nPackage versions used by Taxa Co-occurrence Viewer:\n")
+cat("\nSoftware versions used by Taxa Co-occurrence Viewer:\n")
+cat("  R:            ", R.version.string, "\n")
 cat("  shiny:        ", as.character(utils::packageVersion("shiny")), "\n")
 cat("  tidyverse:    ", as.character(utils::packageVersion("tidyverse")), "\n")
 cat("  ComplexUpset: ", as.character(utils::packageVersion("ComplexUpset")), "\n")
@@ -342,12 +376,48 @@ ui <- fluidPage(
       ),
       helpText("Detected means read_count >= the minimum reads threshold. The best option for Venn diagram is Option 1."),
       
+      checkboxInput(
+        "include_plot_metadata",
+        "Include filter details under plots",
+        TRUE
+      ),
+      
+      textInput(
+        "summary_title",
+        "Optional Summary Plot title:",
+        value = "",
+        placeholder = "Default: Number of Taxa Detected (Filtered Set)"
+      ),
+      
+      textInput(
+        "upset_title",
+        "Optional UpSet Plot title:",
+        value = "",
+        placeholder = "Default: UpSet Plot of Taxa Overlap (Filtered Taxa)"
+      ),
+      
+      textInput(
+        "venn_title",
+        "Optional Venn Diagram title:",
+        value = "",
+        placeholder = "Default: Venn Diagram of Taxa Overlap (Filtered Taxa)"
+      ),
+      
+      textInput(
+        "damage_title",
+        "Optional Damage Plot title:",
+        value = "",
+        placeholder = "Default: Average DNA Damage (ds_avg) for Filtered Taxa"
+      ),
+      
+      
       checkboxInput("sort_abundance", "Sort taxa table by total reads", TRUE),
       
       downloadButton("download_taxa", "Download Table (CSV)"),
       downloadButton("download_summary", "Download Summary Plot (PNG)"),
       downloadButton("download_upset", "Download UpSet Plot (PNG)"),
-      downloadButton("download_venn", "Download Venn Diagram (PNG)")
+      downloadButton("download_venn", "Download Venn Diagram (PNG)"),
+      downloadButton("download_damage", "Download Damage Plot (PNG)")
     ),
     
     mainPanel(
@@ -433,6 +503,98 @@ server <- function(input, output, session) {
     }
     
     setNames(cols, sample_names)
+  }
+  
+  pretty_values <- function(x, labels = NULL, none = "None selected") {
+    if (is.null(x) || length(x) == 0) return(none)
+    
+    x <- as.character(x)
+    
+    if (!is.null(labels)) {
+      out <- unname(labels[x])
+      out[is.na(out)] <- x[is.na(out)]
+    } else {
+      out <- x
+    }
+    
+    paste(out, collapse = ", ")
+  }
+  
+  plot_title_or_default <- function(user_title, default_title) {
+    if (is.null(user_title) || trimws(user_title) == "") {
+      default_title
+    } else {
+      trimws(user_title)
+    }
+  }
+  
+  plot_options_caption <- reactive({
+    req(input$files)
+    
+    domain_labels <- c(
+      bacteria = "Bacteria",
+      eukaryotes = "Eukaryotes"
+    )
+    
+    kingdom_labels <- c(
+      viridiplantae = "Viridiplantae",
+      metazoa = "Metazoa",
+      other = "Other eukaryotes"
+    )
+    
+    class_labels <- c(
+      insecta = "Insecta",
+      mammalia = "Mammalia",
+      bivalvia = "Bivalvia",
+      amphibia = "Amphibia",
+      aves = "Aves"
+    )
+    
+    overlap_label <- switch(
+      input$filter_type,
+      any_overlap = "Option 1: taxa found in one or more selected samples; may also occur in unselected samples",
+      all_selected = "Option 2: taxa found in all selected samples; may also occur in unselected samples",
+      only_selected = "Option 3: taxa found in all selected samples and absent from unselected samples",
+      input$filter_type
+    )
+    
+    euk_selected <- "eukaryotes" %in% input$domain_filter
+    
+    kingdom_text <- if (euk_selected) {
+      pretty_values(input$eukaryote_kingdom_filter, kingdom_labels)
+    } else {
+      "Not used"
+    }
+    
+    metazoa_selected <- euk_selected &&
+      !is.null(input$eukaryote_kingdom_filter) &&
+      "metazoa" %in% input$eukaryote_kingdom_filter
+    
+    class_text <- if (metazoa_selected) {
+      pretty_values(input$metazoa_class_filter, class_labels)
+    } else {
+      "Not used"
+    }
+    
+    lines <- c(
+      paste0("Files: ", paste(input$files$name, collapse = ", ")),
+      paste0("Selected samples: ", pretty_values(input$selected_samples)),
+      paste0("Minimum reads threshold: ", input$min_reads),
+      paste0("Domains: ", pretty_values(input$domain_filter, domain_labels)),
+      paste0("Eukaryote kingdoms: ", kingdom_text),
+      paste0("Metazoa classes: ", class_text),
+      paste0("Taxa overlap option: ", overlap_label)
+    )
+    
+    paste(stringr::str_wrap(lines, width = 130), collapse = "\n")
+  })
+  
+  plot_caption_or_null <- function() {
+    if (isTRUE(input$include_plot_metadata)) {
+      plot_options_caption()
+    } else {
+      NULL
+    }
   }
   
   wide_reads <- reactive({
@@ -614,7 +776,7 @@ server <- function(input, output, session) {
     sets
   })
   
-  output$barPlot <- renderPlot({
+  summary_plot_obj <- reactive({
     df_logic <- filtered_data()
     sel <- intersect(input$selected_samples, samples())
     pal <- sample_palette(samples())[sel]
@@ -632,14 +794,25 @@ server <- function(input, output, session) {
       geom_text(aes(label = n_taxa), vjust = -0.4, size = 4) +
       scale_fill_manual(values = pal, limits = sel, drop = FALSE) +
       labs(
-        title = "Number of Taxa Detected (Filtered Set)",
+        title = plot_title_or_default(
+          input$summary_title,
+          "Number of Taxa Detected (Filtered Set)"
+        ),
         x = "Sample",
-        y = paste0("Number of taxa (reads >= ", thr, ")")
+        y = paste0("Number of taxa (reads >= ", thr, ")"),
+        caption = plot_caption_or_null()
       ) +
       theme_minimal() +
-      theme(axis.text.x = element_text(angle = 45, hjust = 1),
-            plot.title = element_text(hjust = 0.5)) +
+      theme(
+        axis.text.x = element_text(angle = 45, hjust = 1),
+        plot.title = element_text(hjust = 0.5),
+        plot.caption = element_text(hjust = 0, size = 8)
+      ) +
       scale_y_continuous(expand = expansion(mult = c(0, 0.12)))
+  })
+  
+  output$barPlot <- renderPlot({
+    summary_plot_obj()
   })
   
   output$taxaTable <- renderTable({
@@ -668,7 +841,10 @@ server <- function(input, output, session) {
     df_logic <- filtered_data()
     
     sel <- intersect(input$selected_samples, samples())
-    req(length(sel) > 0)
+    
+    validate(
+      need(length(sel) >= 2, "Select at least two samples to draw an UpSet plot.")
+    )
     
     pal <- sample_palette(samples())[sel]
     thr <- input$min_reads
@@ -677,6 +853,10 @@ server <- function(input, output, session) {
       select(taxid_at_target_level, all_of(sel)) %>%
       mutate(across(all_of(sel), ~ .x >= thr)) %>%
       as_tibble()
+    
+    validate(
+      need(nrow(upset_df) > 0, "No taxa pass the current filters.")
+    )
     
     p <- ComplexUpset::upset(
       upset_df,
@@ -692,14 +872,14 @@ server <- function(input, output, session) {
         geom = geom_point(
           aes(
             fill = as.character(value),
-            color = !is.na(value),
             size = !is.na(value),
             alpha = !is.na(value)
           ),
           shape = 21,
+          color = "black",
           stroke = 0.8
         ),
-        segment = geom_blank()
+        segment = geom_segment(alpha = 0)
       )
     )
     
@@ -711,10 +891,6 @@ server <- function(input, output, session) {
         breaks = sel,
         drop = FALSE,
         na.value = "grey90"
-      ) &
-      scale_color_manual(
-        values = c(`FALSE` = "grey75", `TRUE` = "black"),
-        guide = "none"
       ) &
       scale_size_manual(
         values = c(`FALSE` = 2.2, `TRUE` = 4.4),
@@ -729,8 +905,15 @@ server <- function(input, output, session) {
       )
     
     p + patchwork::plot_annotation(
-      title = "UpSet Plot of Taxa Overlap (Filtered Taxa)",
-      theme = theme(plot.title = element_text(hjust = 0.5, face = "bold", size = 16))
+      title = plot_title_or_default(
+        input$upset_title,
+        "UpSet Plot of Taxa Overlap (Filtered Taxa)"
+      ),
+      caption = plot_caption_or_null(),
+      theme = theme(
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 16),
+        plot.caption = element_text(hjust = 0, size = 8)
+      )
     )
   })
   
@@ -750,23 +933,32 @@ server <- function(input, output, session) {
       show_percentage = FALSE
     ) +
       labs(
-        title = "Venn Diagram of Taxa Overlap (Filtered Taxa)"
+        title = plot_title_or_default(
+          input$venn_title,
+          "Venn Diagram of Taxa Overlap (Filtered Taxa)"
+        ),
+        caption = plot_caption_or_null()
       ) +
       theme(
-        plot.title = element_text(hjust = 0.5, face = "bold", size = 16)
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 16),
+        plot.caption = element_text(hjust = 0, size = 8)
       )
   })
   
   # ---- Damage uses the filtered taxa set AND the min_reads threshold ----
-  output$damagePlot <- renderPlot({
+  # ---- Damage uses the filtered taxa set AND the min_reads threshold ----
+  damage_plot_obj <- reactive({
     req(df_long(), filtered_data(), input$selected_samples, input$min_reads)
-    if (!("ds_avg" %in% names(df_long()))) {
-      plot.new(); text(0.5, 0.5, "No ds_avg column found in uploaded CSVs."); return()
-    }
+    
+    validate(
+      need("ds_avg" %in% names(df_long()), "No ds_avg column found in uploaded CSVs."),
+      need(any(!is.na(df_long()$ds_avg)), "No usable ds_avg values found in uploaded CSVs.")
+    )
     
     sel_taxids <- filtered_data()$taxid_at_target_level
     sel_samples <- intersect(input$selected_samples, samples())
     thr <- input$min_reads
+    pal <- sample_palette(samples())[sel_samples]
     
     dmg <- df_long() %>%
       filter(
@@ -775,17 +967,38 @@ server <- function(input, output, session) {
         read_count >= thr
       ) %>%
       group_by(sample_id) %>%
-      summarise(avg_damage = mean(ds_avg, na.rm = TRUE), .groups = "drop")
+      summarise(avg_damage = mean(ds_avg, na.rm = TRUE), .groups = "drop") %>%
+      mutate(sample_id = factor(sample_id, levels = sel_samples))
+    
+    validate(
+      need(nrow(dmg) > 0, "No damage data pass the current filters."),
+      need(any(!is.nan(dmg$avg_damage)), "No usable ds_avg values pass the current filters.")
+    )
     
     ggplot(dmg, aes(x = sample_id, y = avg_damage, fill = sample_id)) +
       geom_col(show.legend = FALSE, width = 0.65) +
       geom_text(aes(label = round(avg_damage, 3)), vjust = -0.4, size = 4) +
-      labs(title = "Average DNA Damage (ds_avg) for Filtered Taxa",
-           x = "Sample", y = "Average ds_avg") +
+      scale_fill_manual(values = pal, limits = sel_samples, drop = FALSE) +
+      labs(
+        title = plot_title_or_default(
+          input$damage_title,
+          "Average DNA Damage (ds_avg) for Filtered Taxa"
+        ),
+        x = "Sample",
+        y = "Average ds_avg",
+        caption = plot_caption_or_null()
+      ) +
       theme_minimal() +
-      theme(axis.text.x = element_text(angle = 45, hjust = 1),
-            plot.title = element_text(hjust = 0.5)) +
+      theme(
+        axis.text.x = element_text(angle = 45, hjust = 1),
+        plot.title = element_text(hjust = 0.5),
+        plot.caption = element_text(hjust = 0, size = 8)
+      ) +
       scale_y_continuous(expand = expansion(mult = c(0, 0.12)))
+  })
+  
+  output$damagePlot <- renderPlot({
+    damage_plot_obj()
   })
   
   output$damageStats <- renderPrint({
@@ -819,7 +1032,7 @@ server <- function(input, output, session) {
   output$download_summary <- downloadHandler(
     filename = function() paste0("summary_plot_", Sys.Date(), ".png"),
     content = function(file) {
-      ggsave(file, plot = last_plot(), dpi = 300, width = 8, height = 6)
+      ggsave(file, plot = summary_plot_obj(), dpi = 300, width = 10, height = 8)
     }
   )
   
@@ -828,6 +1041,11 @@ server <- function(input, output, session) {
     content = function(file) {
       df_logic <- isolate(filtered_data())
       sel <- isolate(intersect(input$selected_samples, samples()))
+      
+      if (length(sel) < 2) {
+        stop("Select at least two samples to download an UpSet plot.")
+      }
+      
       pal <- sample_palette(samples())[sel]
       thr <- isolate(input$min_reads)
       
@@ -835,6 +1053,10 @@ server <- function(input, output, session) {
         select(taxid_at_target_level, all_of(sel)) %>%
         mutate(across(all_of(sel), ~ .x >= thr)) %>%
         as_tibble()
+      
+      if (nrow(upset_df) == 0) {
+        stop("No taxa pass the current filters.")
+      }
       
       p <- ComplexUpset::upset(
         upset_df,
@@ -850,14 +1072,14 @@ server <- function(input, output, session) {
           geom = geom_point(
             aes(
               fill = as.character(value),
-              color = !is.na(value),
               size = !is.na(value),
               alpha = !is.na(value)
             ),
             shape = 21,
+            color = "black",
             stroke = 0.8
           ),
-          segment = geom_blank()
+          segment = geom_segment(alpha = 0)
         )
       )
       
@@ -869,10 +1091,6 @@ server <- function(input, output, session) {
           breaks = sel,
           drop = FALSE,
           na.value = "grey90"
-        ) &
-        scale_color_manual(
-          values = c(`FALSE` = "grey75", `TRUE` = "black"),
-          guide = "none"
         ) &
         scale_size_manual(
           values = c(`FALSE` = 2.2, `TRUE` = 4.4),
@@ -886,12 +1104,19 @@ server <- function(input, output, session) {
           fill = guide_legend(title = "Sample")
         )
       
-      p <- p + patchwork::plot_annotation(
-        title = "UpSet Plot of Taxa Overlap (Filtered Taxa)",
-        theme = theme(plot.title = element_text(hjust = 0.5, face = "bold", size = 16))
+      p + patchwork::plot_annotation(
+        title = plot_title_or_default(
+          input$upset_title,
+          "UpSet Plot of Taxa Overlap (Filtered Taxa)"
+        ),
+        caption = plot_caption_or_null(),
+        theme = theme(
+          plot.title = element_text(hjust = 0.5, face = "bold", size = 16),
+          plot.caption = element_text(hjust = 0, size = 8)
+        )
       )
       
-      ggsave(file, plot = p, dpi = 300, width = 10, height = 7)
+      ggsave(file, plot = p, dpi = 300, width = 10, height = 8)
     }
   )
   
@@ -913,13 +1138,25 @@ server <- function(input, output, session) {
         show_percentage = FALSE
       ) +
         labs(
-          title = "Venn Diagram of Taxa Overlap (Filtered Taxa)"
+          title = plot_title_or_default(
+            input$venn_title,
+            "Venn Diagram of Taxa Overlap (Filtered Taxa)"
+          ),
+          caption = plot_caption_or_null()
         ) +
         theme(
-          plot.title = element_text(hjust = 0.5, face = "bold", size = 16)
+          plot.title = element_text(hjust = 0.5, face = "bold", size = 16),
+          plot.caption = element_text(hjust = 0, size = 8)
         )
       
-      ggsave(file, plot = p, dpi = 300, width = 8, height = 7)
+      ggsave(file, plot = p, dpi = 300, width = 8, height = 8)
+    }
+  )
+  
+  output$download_damage <- downloadHandler(
+    filename = function() paste0("damage_plot_", Sys.Date(), ".png"),
+    content = function(file) {
+      ggsave(file, plot = damage_plot_obj(), dpi = 300, width = 10, height = 8)
     }
   )
 }
