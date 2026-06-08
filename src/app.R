@@ -868,12 +868,17 @@ server <- function(input, output, session) {
       set_sizes = ComplexUpset::upset_set_size(
         geom = geom_bar(aes(fill = group), width = 0.65)
       ),
+      
       matrix = ComplexUpset::intersection_matrix(
         geom = geom_point(
           aes(
-            fill = as.character(value),
-            size = !is.na(value),
-            alpha = !is.na(value)
+            fill = ifelse(
+              !is.na(value) & !(tolower(as.character(value)) %in% c("false", "0")),
+              as.character(group),
+              NA_character_
+            ),
+            size = !is.na(value) & !(tolower(as.character(value)) %in% c("false", "0")),
+            alpha = !is.na(value) & !(tolower(as.character(value)) %in% c("false", "0"))
           ),
           shape = 21,
           color = "black",
@@ -890,7 +895,7 @@ server <- function(input, output, session) {
         limits = sel,
         breaks = sel,
         drop = FALSE,
-        na.value = "grey90"
+        na.value = "white"
       ) &
       scale_size_manual(
         values = c(`FALSE` = 2.2, `TRUE` = 4.4),
@@ -1071,9 +1076,13 @@ server <- function(input, output, session) {
         matrix = ComplexUpset::intersection_matrix(
           geom = geom_point(
             aes(
-              fill = as.character(value),
-              size = !is.na(value),
-              alpha = !is.na(value)
+              fill = ifelse(
+                !is.na(value) & !(tolower(as.character(value)) %in% c("false", "0")),
+                as.character(group),
+                NA_character_
+              ),
+              size = !is.na(value) & !(tolower(as.character(value)) %in% c("false", "0")),
+              alpha = !is.na(value) & !(tolower(as.character(value)) %in% c("false", "0"))
             ),
             shape = 21,
             color = "black",
@@ -1090,7 +1099,7 @@ server <- function(input, output, session) {
           limits = sel,
           breaks = sel,
           drop = FALSE,
-          na.value = "grey90"
+          na.value = "white"
         ) &
         scale_size_manual(
           values = c(`FALSE` = 2.2, `TRUE` = 4.4),
@@ -1104,7 +1113,7 @@ server <- function(input, output, session) {
           fill = guide_legend(title = "Sample")
         )
       
-      p + patchwork::plot_annotation(
+      p <- p + patchwork::plot_annotation(
         title = plot_title_or_default(
           input$upset_title,
           "UpSet Plot of Taxa Overlap (Filtered Taxa)"
