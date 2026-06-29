@@ -5,10 +5,11 @@
 # Purpose:
 # This Shiny app compares taxonomically classified DNA sequencing data from one
 # or more alignment/classification CSV files. It helps identify taxa shared among
-# samples, taxa unique to selected samples, and summary patterns of taxonomic
-# overlap. It creates a summary plot, matching taxa table, UpSet plot, Venn
-# diagram, and optional DNA damage summary if damage information is present in
-# the uploaded data.
+# samples, taxa unique to selected samples, taxa that do not match the selected
+# overlap rule, and summary patterns of taxonomic overlap. It creates a summary
+# plot, matching taxa table, non-matching taxa table, UpSet plot, Venn diagram,
+# and optional DNA damage summary if damage information is present in the
+# uploaded data.
 #
 # Required input:
 # Upload one or more CSV files using the sidebar upload button.
@@ -65,10 +66,12 @@
 #        - Option 3, Most Restrictive:
 #            A taxon is kept only if it appears in all selected samples and
 #            is absent from unselected samples.
-#   8. Review the Summary Plot, Matching Taxa table, UpSet Plot, Venn Diagram,
-#      and Damage Viewer tabs.
-#   9. Download the filtered taxa table, summary plot, UpSet plot, or Venn
-#      diagram if desired.
+#   8. Optionally enter custom plot titles and choose whether to include filter
+#      details as captions under downloaded/displayed plots.
+#   9. Review the Summary Plot, Matching Taxa table, Non-matching Taxa table,
+#      UpSet Plot, Venn Diagram, and Damage Viewer tabs.
+#  10. Download the matching taxa table, non-matching taxa table, summary plot,
+#      UpSet plot, Venn diagram, or damage plot if desired.
 #
 # Presence/absence threshold:
 # A taxon is considered present in a sample when:
@@ -129,29 +132,53 @@
 #
 # Taxa overlap display options:
 # These options control which taxa are included in the filtered dataset used by
-# the Summary Plot, Matching Taxa table, UpSet Plot, Venn Diagram, and Damage
-# Viewer.
+# the Summary Plot, Matching Taxa table, Non-matching Taxa table, UpSet Plot,
+# Venn Diagram, and Damage Viewer.
 #
 #   Option 1: Most Inclusive
-#     Keep taxa detected in at least one selected sample. Taxa may also be
-#     present in unselected samples. This is usually the best option for the
+#     Matching taxa are detected in at least one selected sample. Taxa may also
+#     be present in unselected samples. This is usually the best option for the
 #     Venn Diagram because it preserves the full overlap structure among the
 #     selected samples.
 #
+#     Non-matching taxa are taxa that pass the taxonomy filters but are not
+#     detected in any selected sample.
+#
 #   Option 2: Somewhat Restrictive
-#     Keep taxa detected in every selected sample. Taxa may also be present in
-#     unselected samples.
+#     Matching taxa are detected in every selected sample. Taxa may also be
+#     present in unselected samples.
+#
+#     Non-matching taxa are taxa that pass the taxonomy filters but are not
+#     detected in every selected sample.
 #
 #   Option 3: Most Restrictive
-#     Keep taxa detected in every selected sample and absent from all unselected
-#     samples.
+#     Matching taxa are detected in every selected sample and absent from all
+#     unselected samples.
+#
+#     Non-matching taxa are taxa that pass the taxonomy filters but either are
+#     not detected in every selected sample or are also detected in one or more
+#     unselected samples.
+#
+# Plot titles and metadata captions:
+# Optional text boxes allow the user to provide custom titles for the Summary
+# Plot, UpSet Plot, Venn Diagram, and Damage Plot. If no custom title is entered,
+# the app uses the default title for that plot.
+#
+# The "Include filter details under plots" option adds a caption under plots
+# describing the uploaded files, selected samples, minimum read threshold,
+# selected domains, selected eukaryote kingdoms, selected Metazoa classes, and
+# selected taxa overlap option. These captions are included in downloaded plot
+# images and can be turned off for cleaner presentation/publication figures.
 #
 # Summary Plot:
-# The Summary Plot shows the number of filtered taxa detected in each selected
-# sample. Bars are color-coded by sample using a color-blind-friendly palette.
+# The Summary Plot shows the number of filtered matching taxa detected in each
+# selected sample. Bars are color-coded by sample using a color-blind-friendly
+# palette.
 #
 # Matching Taxa table:
-# The Matching Taxa tab displays the taxa that pass the selected filters.
+# The Matching Taxa tab displays taxa that pass the selected filters and match
+# the selected taxa overlap display option.
+#
 # The table includes:
 #   - best available taxon label
 #   - taxid_at_target_level
@@ -161,38 +188,59 @@
 #
 # The table can be sorted by total reads or alphabetically by taxon label.
 #
-# UpSet Plot:
-# The UpSet Plot visualizes overlap among selected samples for the filtered taxa.
-# It uses the same sample colors as the Summary Plot. The left-side set-size bars
-# show the number of taxa detected in each sample, and the intersection-size bars
-# show the number of taxa shared by particular combinations of samples.
+# Non-matching Taxa table:
+# The Non-matching Taxa tab displays taxa that pass the selected
+# domain/kingdom/class filters but do not match the selected taxa overlap display
+# option.
 #
-# The UpSet matrix uses colored points to identify samples included in each
-# intersection. Pale/empty points indicate samples not included in that
-# intersection.
+# The table includes:
+#   - reason the taxon is considered non-matching
+#   - best available taxon label
+#   - taxid_at_target_level
+#   - taxonomy columns
+#   - read counts for the selected samples
+#   - total reads across selected samples
+#
+# The table can be sorted by total reads or alphabetically by taxon label.
+#
+# UpSet Plot:
+# The UpSet Plot visualizes overlap among selected samples for the filtered
+# matching taxa.
+#
+# The left-side Set Size bars use the same sample colors as the Summary Plot and
+# show the number of taxa detected in each selected sample. The matrix rows are
+# labeled by sample. Filled black circles indicate samples included in each
+# intersection, and open/pale circles indicate samples not included in that
+# intersection. The intersection-size bars show the number of taxa shared by
+# each displayed combination of samples.
+#
+# The UpSet plot is most useful for comparing more than 3 or 4 samples.
 #
 # Venn Diagram:
 # The Venn Diagram visualizes taxa overlap among selected samples using the same
-# filtered taxa as the other outputs. Venn diagrams are displayed for 2 to 4
-# selected samples. For more than 4 selected samples, use the UpSet Plot instead.
+# filtered matching taxa as the other outputs. Venn diagrams are displayed for
+# 2 to 4 selected samples. For more than 4 selected samples, use the UpSet Plot
+# instead.
 #
 # The Venn Diagram is most informative when the taxa overlap display option is
 # set to Option 1, Most Inclusive.
 #
 # Damage Viewer:
 # If the uploaded CSV files contain a ds_avg column, the Damage Viewer summarizes
-# average DNA damage for the filtered taxa in the selected samples.
+# average DNA damage for the filtered matching taxa in the selected samples.
 #
 # It reports:
 #   - Average Damage (Selected Taxa)
 #   - Average Damage (All Taxa)
 #
-# If ds_avg is missing, the app displays a message indicating that no damage
-# column was found.
+# If ds_avg is missing, or if no usable ds_avg values pass the current filters,
+# the app displays a message indicating that damage data are unavailable.
 #
 # Download options:
-#   - Download Table (CSV):
-#       Downloads the currently filtered taxa table.
+#   - Download Matching Taxa Table (CSV):
+#       Downloads the currently filtered matching taxa table.
+#   - Download Non-matching Taxa Table (CSV):
+#       Downloads the currently filtered non-matching taxa table.
 #   - Download Summary Plot (PNG):
 #       Downloads the current summary plot.
 #   - Download UpSet Plot (PNG):
@@ -212,6 +260,10 @@
 # If duplicate rows are found for the same sample_id and taxid_at_target_level,
 # the app warns the user and sums read counts during processing.
 #
+# Package handling:
+# The app checks for required R packages at startup and attempts to install any
+# missing packages from CRAN before loading them.
+#
 # R packages used:
 #   - shiny         version 1.11.1
 #   - tidyverse     version 2.0.0
@@ -220,13 +272,16 @@
 #   - ggvenn        version 0.1.19
 #   - scales        version 1.4.0
 #
+# Note: Package versions are printed to the R console when the app starts so the
+# exact software environment can be recorded for reproducibility.
+#
 # AI-assisted coding acknowledgment:
 # Portions of this Shiny application were developed with coding assistance from
 # OpenAI's ChatGPT. The author reviewed, tested, and modified the generated code
 # for the final application.
 #
 #   OpenAI. ChatGPT. Assistance with R/Shiny code development. Accessed
-#   04 June 2026. https://chat.openai.com/
+#   29 June 2026. https://chat.openai.com/
 #
 # ==============================================================================
 
@@ -347,9 +402,9 @@ ui <- fluidPage(
       numericInput(
         "min_reads",
         "Minimum reads to count a taxon as present (per sample):",
-        value = 1, min = 0, step = 1
+        value = 200, min = 0, step = 1
       ),
-      helpText("Set to 1 for the original >0 behavior. Presence/absence is defined as read_count >= min_reads."),
+      helpText("Default is 200 reads. Set to 1 for the original >0 behavior. Presence/absence is defined as read_count >= min_reads."),
       
       checkboxGroupInput(
         "domain_filter",
@@ -413,7 +468,8 @@ ui <- fluidPage(
       
       checkboxInput("sort_abundance", "Sort taxa table by total reads", TRUE),
       
-      downloadButton("download_taxa", "Download Table (CSV)"),
+      downloadButton("download_taxa", "Download Matching Taxa Table (CSV)"),
+      downloadButton("download_nonmatching_taxa", "Download Non-matching Taxa Table (CSV)"),
       downloadButton("download_summary", "Download Summary Plot (PNG)"),
       downloadButton("download_upset", "Download UpSet Plot (PNG)"),
       downloadButton("download_venn", "Download Venn Diagram (PNG)"),
@@ -424,6 +480,11 @@ ui <- fluidPage(
       tabsetPanel(
         tabPanel("Summary Plot", plotOutput("barPlot", height = 400)),
         tabPanel("Matching Taxa", tableOutput("taxaTable")),
+        tabPanel(
+          "Non-matching Taxa",
+          tableOutput("nonMatchingTaxaTable"),
+          helpText("These taxa pass the domain/kingdom/class filters but do not match the selected taxa overlap display option.")
+        ),
         tabPanel("UpSet Plot", plotOutput("upsetPlot", height = 500)),
         tabPanel(
           "Venn Diagram",
@@ -597,6 +658,41 @@ server <- function(input, output, session) {
     }
   }
   
+  present_samples_text <- function(df, sample_cols, thr) {
+    sample_cols <- intersect(sample_cols, names(df))
+    
+    if (length(sample_cols) == 0 || nrow(df) == 0) {
+      return(rep("None", nrow(df)))
+    }
+    
+    sort_sample_ids <- function(x) {
+      x <- as.character(x)
+      x_num <- suppressWarnings(as.numeric(x))
+      
+      if (all(!is.na(x_num))) {
+        x[order(x_num)]
+      } else {
+        x[order(x)]
+      }
+    }
+    
+    sample_cols <- sort_sample_ids(sample_cols)
+    
+    vals <- df[, sample_cols, drop = FALSE]
+    vals[] <- lapply(vals, function(x) suppressWarnings(as.numeric(x)))
+    
+    apply(vals, 1, function(x) {
+      present <- sample_cols[!is.na(x) & x >= thr]
+      present <- sort_sample_ids(present)
+      
+      if (length(present) == 0) {
+        "None"
+      } else {
+        paste(present, collapse = ", ")
+      }
+    })
+  }
+  
   wide_reads <- reactive({
     req(df_long())
     make_wide_reads(df_long())
@@ -748,11 +844,143 @@ server <- function(input, output, session) {
       filter(!is.na(category))
   })
   
+  non_matching_data <- reactive({
+    req(wide_labeled(), input$selected_samples, input$min_reads)
+    validate(need(length(input$domain_filter) > 0, "Select at least one domain to include."))
+    
+    dfw <- wide_labeled()
+    
+    # Apply the same domain / kingdom / class filters used for matching taxa
+    dfw <- dfw %>%
+      mutate(
+        .domain_group = case_when(
+          str_detect(str_to_lower(replace_na(as.character(Domain), "")), "bacter") ~ "bacteria",
+          str_detect(str_to_lower(replace_na(as.character(Domain), "")), "eukary") ~ "eukaryotes",
+          TRUE ~ NA_character_
+        ),
+        .eukaryote_kingdom_group = case_when(
+          .domain_group != "eukaryotes" ~ NA_character_,
+          str_detect(str_to_lower(replace_na(as.character(Kingdom), "")), "viridiplantae") ~ "viridiplantae",
+          str_detect(str_to_lower(replace_na(as.character(Kingdom), "")), "metazoa") ~ "metazoa",
+          TRUE ~ "other"
+        ),
+        .metazoa_class_group = case_when(
+          str_detect(str_to_lower(replace_na(as.character(Class), "")), "insecta") ~ "insecta",
+          str_detect(str_to_lower(replace_na(as.character(Class), "")), "mammalia") ~ "mammalia",
+          str_detect(str_to_lower(replace_na(as.character(Class), "")), "bivalvia") ~ "bivalvia",
+          str_detect(str_to_lower(replace_na(as.character(Class), "")), "amphibia") ~ "amphibia",
+          str_detect(str_to_lower(replace_na(as.character(Class), "")), "aves") ~ "aves",
+          TRUE ~ NA_character_
+        )
+      ) %>%
+      filter(.domain_group %in% input$domain_filter)
+    
+    if ("eukaryotes" %in% input$domain_filter) {
+      validate(
+        need(
+          length(input$eukaryote_kingdom_filter) > 0,
+          "Select at least one eukaryote kingdom to include."
+        )
+      )
+      
+      dfw <- dfw %>%
+        filter(
+          .domain_group != "eukaryotes" |
+            .eukaryote_kingdom_group %in% input$eukaryote_kingdom_filter
+        )
+      
+      if ("metazoa" %in% input$eukaryote_kingdom_filter) {
+        validate(
+          need(
+            length(input$metazoa_class_filter) > 0,
+            "Select at least one Metazoa class to include."
+          )
+        )
+        
+        dfw <- dfw %>%
+          filter(
+            .domain_group != "eukaryotes" |
+              .eukaryote_kingdom_group != "metazoa" |
+              .metazoa_class_group %in% input$metazoa_class_filter
+          )
+      }
+    }
+    
+    dfw <- dfw %>%
+      select(-.domain_group, -.eukaryote_kingdom_group, -.metazoa_class_group)
+    
+    sel <- input$selected_samples
+    sample_cols <- intersect(names(dfw), samples())
+    sel <- intersect(sel, sample_cols)
+    
+    req(length(sel) > 0)
+    
+    other <- setdiff(sample_cols, sel)
+    thr <- input$min_reads
+    
+    dfw %>%
+      mutate(
+        in_all_selected = rowSums(across(all_of(sel), ~ .x >= thr)) == length(sel),
+        in_any_selected = rowSums(across(all_of(sel), ~ .x >= thr)) > 0,
+        in_other        = if (length(other) == 0) FALSE else rowSums(across(all_of(other), ~ .x >= thr)) > 0,
+        total_selected  = rowSums(across(all_of(sel)), na.rm = TRUE),
+        
+        matches_selected_rule = case_when(
+          input$filter_type == "any_overlap"   ~ in_any_selected,
+          input$filter_type == "all_selected"  ~ in_all_selected,
+          input$filter_type == "only_selected" ~ in_all_selected & !in_other,
+          TRUE ~ FALSE
+        ),
+        
+        nonmatch_reason = case_when(
+          input$filter_type == "any_overlap" & !in_any_selected ~
+            "Not detected in any selected sample",
+          
+          input$filter_type == "all_selected" & !in_all_selected ~
+            "Not detected in every selected sample",
+          
+          input$filter_type == "only_selected" & !in_all_selected ~
+            "Not detected in every selected sample",
+          
+          input$filter_type == "only_selected" & in_all_selected & in_other ~
+            "Detected in every selected sample, but also detected in unselected sample(s)",
+          
+          TRUE ~ "Does not match selected overlap option"
+        )
+      ) %>%
+      filter(!matches_selected_rule)
+  })
+  
+  non_matching_table_data <- reactive({
+    df_logic <- non_matching_data()
+    sel <- intersect(input$selected_samples, samples())
+    sample_cols <- intersect(names(df_logic), samples())
+    thr <- input$min_reads
+    
+    df_logic$present_in_samples <- present_samples_text(df_logic, sample_cols, thr)
+    
+    out <- df_logic %>%
+      select(
+        present_in_samples,
+        taxon_label, taxid_at_target_level,
+        Domain, Kingdom, Phylum, Class, Order, Family, Genus,
+        all_of(sel), total_selected
+      )
+    
+    if (isTRUE(input$sort_abundance)) {
+      out <- out %>% arrange(desc(total_selected))
+    } else {
+      out <- out %>% arrange(taxon_label)
+    }
+    
+    out
+  })
+  
   venn_sets <- reactive({
     req(filtered_data(), input$selected_samples, input$min_reads)
     
     df_logic <- filtered_data()
-    sel <- intersect(input$selected_samples, samples())
+    sel <- intersect(samples(), input$selected_samples)
     thr <- input$min_reads
     
     validate(
@@ -815,12 +1043,17 @@ server <- function(input, output, session) {
     summary_plot_obj()
   })
   
-  output$taxaTable <- renderTable({
+  matching_table_data <- reactive({
     df_logic <- filtered_data()
     sel <- intersect(input$selected_samples, samples())
+    sample_cols <- intersect(names(df_logic), samples())
+    thr <- input$min_reads
+    
+    df_logic$present_in_samples <- present_samples_text(df_logic, sample_cols, thr)
     
     out <- df_logic %>%
       select(
+        present_in_samples,
         taxon_label, taxid_at_target_level,
         Domain, Kingdom, Phylum, Class, Order, Family, Genus,
         all_of(sel), total_selected
@@ -833,20 +1066,32 @@ server <- function(input, output, session) {
     }
     
     out
+  })
+  
+  output$taxaTable <- renderTable({
+    matching_table_data()
   }, rownames = FALSE)
   
+  # ---- UpSet now uses FILTERED DATA (so counts match summary plot universe) ----
   # ---- UpSet now uses FILTERED DATA (so counts match summary plot universe) ----
   output$upsetPlot <- renderPlot({
     req(input$selected_samples, input$min_reads)
     df_logic <- filtered_data()
     
-    sel <- intersect(input$selected_samples, samples())
+    sel <- intersect(samples(), input$selected_samples)
     
     validate(
       need(length(sel) >= 2, "Select at least two samples to draw an UpSet plot.")
     )
     
     pal <- sample_palette(samples())[sel]
+    
+    # ComplexUpset's internal set-size 'group' values behave like 1, 2, 3...
+    # rather than always using the actual sample names. This maps those internal
+    # group numbers back to the selected sample colors.
+    upset_group_levels <- as.character(seq_along(sel))
+    pal_for_upset_groups <- setNames(unname(pal), upset_group_levels)
+    
     thr <- input$min_reads
     
     upset_df <- df_logic %>%
@@ -862,27 +1107,46 @@ server <- function(input, output, session) {
       upset_df,
       intersect = sel,
       name = "Taxa",
+      sort_sets = FALSE,
       base_annotations = list(
-        "Intersection size" = ComplexUpset::intersection_size()
+        "Intersection size" = ComplexUpset::intersection_size(
+          counts = TRUE,
+          bar_number_threshold = 1,
+          text_colors = c(
+            on_background = "black",
+            on_bar = "black"
+          ),
+          text = list(
+            size = 2.8,
+            angle = 90,
+            hjust = -0.1,
+            vjust = 0.5
+          )
+        ) +
+          scale_y_continuous(expand = expansion(mult = c(0, 0.22)))
       ),
       set_sizes = ComplexUpset::upset_set_size(
-        geom = geom_bar(aes(fill = group), width = 0.65)
+        geom = geom_bar(
+          aes(fill = group),
+          width = 0.65,
+          show.legend = FALSE
+        )
       ),
-      
       matrix = ComplexUpset::intersection_matrix(
         geom = geom_point(
           aes(
             fill = ifelse(
               !is.na(value) & !(tolower(as.character(value)) %in% c("false", "0")),
-              as.character(group),
-              NA_character_
+              "active_dot",
+              "inactive_dot"
             ),
             size = !is.na(value) & !(tolower(as.character(value)) %in% c("false", "0")),
             alpha = !is.na(value) & !(tolower(as.character(value)) %in% c("false", "0"))
           ),
           shape = 21,
           color = "black",
-          stroke = 0.8
+          stroke = 0.8,
+          show.legend = FALSE
         ),
         segment = geom_segment(alpha = 0)
       )
@@ -890,12 +1154,14 @@ server <- function(input, output, session) {
     
     p <- p &
       scale_fill_manual(
-        name = "Sample",
-        values = pal,
-        limits = sel,
-        breaks = sel,
-        drop = FALSE,
-        na.value = "white"
+        values = c(
+          pal_for_upset_groups,
+          active_dot = "black",
+          inactive_dot = "white"
+        ),
+        breaks = upset_group_levels,
+        labels = sel,
+        drop = FALSE
       ) &
       scale_size_manual(
         values = c(`FALSE` = 2.2, `TRUE` = 4.4),
@@ -906,7 +1172,9 @@ server <- function(input, output, session) {
         guide = "none"
       ) &
       guides(
-        fill = guide_legend(title = "Sample")
+        fill = "none",
+        size = "none",
+        alpha = "none"
       )
     
     p + patchwork::plot_annotation(
@@ -921,6 +1189,10 @@ server <- function(input, output, session) {
       )
     )
   })
+  
+  output$nonMatchingTaxaTable <- renderTable({
+    non_matching_table_data()
+  }, rownames = FALSE)
   
   output$vennPlot <- renderPlot({
     sets <- venn_sets()
@@ -1030,8 +1302,17 @@ server <- function(input, output, session) {
   })
   
   output$download_taxa <- downloadHandler(
-    filename = function() paste0("filtered_taxa_", Sys.Date(), ".csv"),
-    content = function(file) write.csv(filtered_data(), file, row.names = FALSE)
+    filename = function() paste0("matching_taxa_", Sys.Date(), ".csv"),
+    content = function(file) {
+      write.csv(matching_table_data(), file, row.names = FALSE)
+    }
+  )
+  
+  output$download_nonmatching_taxa <- downloadHandler(
+    filename = function() paste0("nonmatching_taxa_", Sys.Date(), ".csv"),
+    content = function(file) {
+      write.csv(non_matching_table_data(), file, row.names = FALSE)
+    }
   )
   
   output$download_summary <- downloadHandler(
@@ -1045,13 +1326,17 @@ server <- function(input, output, session) {
     filename = function() paste0("upset_plot_", Sys.Date(), ".png"),
     content = function(file) {
       df_logic <- isolate(filtered_data())
-      sel <- isolate(intersect(input$selected_samples, samples()))
+      sel <- isolate(intersect(samples(), input$selected_samples))
       
       if (length(sel) < 2) {
         stop("Select at least two samples to download an UpSet plot.")
       }
       
       pal <- sample_palette(samples())[sel]
+      
+      upset_group_levels <- as.character(seq_along(sel))
+      pal_for_upset_groups <- setNames(unname(pal), upset_group_levels)
+      
       thr <- isolate(input$min_reads)
       
       upset_df <- df_logic %>%
@@ -1067,26 +1352,46 @@ server <- function(input, output, session) {
         upset_df,
         intersect = sel,
         name = "Taxa",
+        sort_sets = FALSE,
         base_annotations = list(
-          "Intersection size" = ComplexUpset::intersection_size()
+          "Intersection size" = ComplexUpset::intersection_size(
+            counts = TRUE,
+            bar_number_threshold = 1,
+            text_colors = c(
+              on_background = "black",
+              on_bar = "black"
+            ),
+            text = list(
+              size = 2.8,
+              angle = 90,
+              hjust = -0.1,
+              vjust = 0.5
+            )
+          ) +
+            scale_y_continuous(expand = expansion(mult = c(0, 0.22)))
         ),
         set_sizes = ComplexUpset::upset_set_size(
-          geom = geom_bar(aes(fill = group), width = 0.65)
+          geom = geom_bar(
+            aes(fill = group),
+            width = 0.65,
+            show.legend = FALSE
+          )
         ),
         matrix = ComplexUpset::intersection_matrix(
           geom = geom_point(
             aes(
               fill = ifelse(
                 !is.na(value) & !(tolower(as.character(value)) %in% c("false", "0")),
-                as.character(group),
-                NA_character_
+                "active_dot",
+                "inactive_dot"
               ),
               size = !is.na(value) & !(tolower(as.character(value)) %in% c("false", "0")),
               alpha = !is.na(value) & !(tolower(as.character(value)) %in% c("false", "0"))
             ),
             shape = 21,
             color = "black",
-            stroke = 0.8
+            stroke = 0.8,
+            show.legend = FALSE
           ),
           segment = geom_segment(alpha = 0)
         )
@@ -1094,12 +1399,14 @@ server <- function(input, output, session) {
       
       p <- p &
         scale_fill_manual(
-          name = "Sample",
-          values = pal,
-          limits = sel,
-          breaks = sel,
-          drop = FALSE,
-          na.value = "white"
+          values = c(
+            pal_for_upset_groups,
+            active_dot = "black",
+            inactive_dot = "white"
+          ),
+          breaks = upset_group_levels,
+          labels = sel,
+          drop = FALSE
         ) &
         scale_size_manual(
           values = c(`FALSE` = 2.2, `TRUE` = 4.4),
@@ -1110,7 +1417,9 @@ server <- function(input, output, session) {
           guide = "none"
         ) &
         guides(
-          fill = guide_legend(title = "Sample")
+          fill = "none",
+          size = "none",
+          alpha = "none"
         )
       
       p <- p + patchwork::plot_annotation(
@@ -1125,7 +1434,7 @@ server <- function(input, output, session) {
         )
       )
       
-      ggsave(file, plot = p, dpi = 300, width = 10, height = 8)
+      ggsave(file, plot = p, dpi = 300, width = 13, height = 8)
     }
   )
   
@@ -1165,7 +1474,7 @@ server <- function(input, output, session) {
   output$download_damage <- downloadHandler(
     filename = function() paste0("damage_plot_", Sys.Date(), ".png"),
     content = function(file) {
-      ggsave(file, plot = damage_plot_obj(), dpi = 300, width = 10, height = 8)
+      ggsave(file, plot = damage_plot_obj(), dpi = 300, width = 13, height = 8)
     }
   )
 }
