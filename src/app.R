@@ -27,6 +27,7 @@
 #   - Order
 #   - Family
 #   - Genus
+#   - Species
 #
 # If any of these taxonomy columns are missing, they are filled with NA.
 #
@@ -344,7 +345,7 @@ read_alignment_csv <- function(path) {
   if (length(miss) > 0) stop("Missing required columns: ", paste(miss, collapse = ", "))
   
   # Ensure expected taxonomy cols exist (fill with NA if absent)
-  tax_cols <- c("Domain","Kingdom","Phylum","Class","Order","Family","Genus")
+  tax_cols <- c("Domain","Kingdom","Phylum","Class","Order","Family","Genus", "Species")
   for (nm in setdiff(tax_cols, names(x))) x[[nm]] <- NA
   
   # Damage columns optional
@@ -376,7 +377,7 @@ make_wide_reads <- function(df_long) {
 make_taxonomy_map <- function(df_long) {
   # One row per taxid with best-available taxonomy labels
   df_long %>%
-    select(taxid_at_target_level, Domain, Kingdom, Phylum, Class, Order, Family, Genus) %>%
+    select(taxid_at_target_level, Domain, Kingdom, Phylum, Class, Order, Family, Genus, Species) %>%
     group_by(taxid_at_target_level) %>%
     summarise(across(everything(), ~ dplyr::first(na.omit(.x))), .groups = "drop")
 }
@@ -384,7 +385,7 @@ make_taxonomy_map <- function(df_long) {
 taxon_label_from_taxonomy <- function(tax_map) {
   tax_map %>%
     mutate(
-      taxon_label = coalesce(Genus, Family, Order, Class, Phylum, Kingdom, Domain, taxid_at_target_level),
+      taxon_label = coalesce(Species, Genus, Family, Order, Class, Phylum, Kingdom, Domain, taxid_at_target_level),
       taxon_label = ifelse(is.na(taxon_label) | taxon_label == "", taxid_at_target_level, taxon_label)
     )
 }
@@ -963,7 +964,7 @@ server <- function(input, output, session) {
       select(
         present_in_samples,
         taxon_label, taxid_at_target_level,
-        Domain, Kingdom, Phylum, Class, Order, Family, Genus,
+        Domain, Kingdom, Phylum, Class, Order, Family, Genus, Species,
         all_of(sel), total_selected
       )
     
@@ -1055,7 +1056,7 @@ server <- function(input, output, session) {
       select(
         present_in_samples,
         taxon_label, taxid_at_target_level,
-        Domain, Kingdom, Phylum, Class, Order, Family, Genus,
+        Domain, Kingdom, Phylum, Class, Order, Family, Genus, Species,
         all_of(sel), total_selected
       )
     
