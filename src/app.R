@@ -39,6 +39,16 @@
 #
 # The Damage Viewer uses ds_avg if available.
 #
+# The app also recognizes these optional alignment metric columns:
+#   - nm_min, nm_max, nm_avg, nm_std
+#   - as_min, as_max, as_avg, as_std
+#   - xm_min, xm_max, xm_avg, xm_std
+#
+# The Alignment Metrics Viewer uses:
+#   - nm_avg : average edit distance
+#   - as_avg : average alignment score
+#   - xm_avg : average number of mismatches
+#
 # Basic workflow:
 #   1. Upload 2 or more CSV files, or upload one CSV containing multiple
 #      sample_id values.
@@ -350,7 +360,17 @@ read_alignment_csv <- function(path) {
   
   # Damage columns optional
   dmg_cols <- c("ds_min","ds_max","ds_avg","ds_std")
-  for (nm in setdiff(dmg_cols, names(x))) x[[nm]] <- NA
+  
+  # Alignment metric columns optional
+  aln_metric_cols <- c(
+    "nm_min","nm_max","nm_avg","nm_std",
+    "as_min","as_max","as_avg","as_std",
+    "xm_min","xm_max","xm_avg","xm_std"
+  )
+  
+  metric_cols <- c(dmg_cols, aln_metric_cols)
+  
+  for (nm in setdiff(metric_cols, names(x))) x[[nm]] <- NA
   
   x %>%
     mutate(
@@ -358,7 +378,7 @@ read_alignment_csv <- function(path) {
       sample_id = as.character(sample_id),
       read_count = suppressWarnings(as.numeric(read_count)),
       read_count = replace_na(read_count, 0),
-      ds_avg = suppressWarnings(as.numeric(ds_avg))
+      across(all_of(metric_cols), ~ suppressWarnings(as.numeric(.x)))
     )
 }
 
@@ -466,6 +486,12 @@ ui <- fluidPage(
         placeholder = "Default: Average DNA Damage (ds_avg) for Filtered Taxa"
       ),
       
+      textInput(
+        "alignment_metrics_title",
+        "Optional Alignment Metrics Plot title:",
+        value = "",
+        placeholder = "Default: Average Alignment Metrics for Filtered Taxa"
+      ),
       
       checkboxInput("sort_abundance", "Sort taxa table by total reads", TRUE),
       
@@ -474,7 +500,8 @@ ui <- fluidPage(
       downloadButton("download_summary", "Download Summary Plot (PNG)"),
       downloadButton("download_upset", "Download UpSet Plot (PNG)"),
       downloadButton("download_venn", "Download Venn Diagram (PNG)"),
-      downloadButton("download_damage", "Download Damage Plot (PNG)")
+      downloadButton("download_damage", "Download Damage Plot (PNG)"),
+      downloadButton("download_alignment_metrics", "Download Alignment Metrics Plot (PNG)")
     ),
     
     mainPanel(
@@ -495,7 +522,12 @@ ui <- fluidPage(
         tabPanel("Damage Viewer",
                  plotOutput("damagePlot", height = 400),
                  verbatimTextOutput("damageStats"),
-                 helpText("Uses ds_avg if present."))
+                 helpText("Uses ds_avg if present.")),
+        
+        tabPanel("Alignment Metrics Viewer",
+                 plotOutput("alignmentMetricsPlot", height = 800),
+                 verbatimTextOutput("alignmentMetricsStats"),
+                 helpText("Uses nm_avg, as_avg, and xm_avg if present. nm = edit distance, as = alignment score, xm = mismatches."))
       )
     )
   )
@@ -1224,7 +1256,6 @@ server <- function(input, output, session) {
   })
   
   # ---- Damage uses the filtered taxa set AND the min_reads threshold ----
-  # ---- Damage uses the filtered taxa set AND the min_reads threshold ----
   damage_plot_obj <- reactive({
     req(df_long(), filtered_data(), input$selected_samples, input$min_reads)
     
@@ -1277,6 +1308,144 @@ server <- function(input, output, session) {
   
   output$damagePlot <- renderPlot({
     damage_plot_obj()
+  })
+  # ---- Alignment Metrics Viewer uses filtered taxa set AND min_reads threshold ----
+  alignment_metrics_plot_obj <- reactive({
+    req(df_long(), filtered_data(), input$selected_samples, input$min_reads)
+    
+    metric_cols <- c("nm_avg", "as_avg", "xm_avg")
+    
+    validate(
+      need(all(metric_cols %in% names(df_long())), "Alignment metric columns nm_avg, as_avg, and xm_avg were not found."),
+      need(
+        any(!is.na(df_long()$nm_avg)) ||
+          any(!is.na(df_long()$as_avg)) ||
+          any(!is.na(df_long()$xm_avg)),
+        "No usable nm_avg, as_avg, or xm_avg values found in uploaded CSVs."
+      )
+    )
+    
+    metric_labels <- c(
+      nm_avg = "Edit Distance (nm_avg)",
+      as_avg = "Alignment Score (as_avg)",
+      xm_avg = "Mismatches (xm_avg)"
+    )
+    
+    sel_taxids <- filtered_data()$taxid_at_target_level
+    sel_samples <- intersect(input$selected_samples, samples())
+    thr <- input$min_reads
+    pal <- sample_palette(samples())[sel_samples]
+    
+    aln <- df_long() %>%
+      filter(
+        taxid_at_target_level %in% sel_taxids,
+        sample_id %in% sel_samples,
+        read_count >= thr
+      ) %>%
+      select(sample_id, all_of(metric_cols)) %>%
+      pivot_longer(
+        cols = all_of(metric_cols),
+        names_to = "metric",
+        values_to = "value"
+      ) %>%
+      mutate(
+        value = suppressWarnings(as.numeric(value)),
+        sample_id = factor(sample_id, levels = sel_samples),
+        metric_label = factor(metric_labels[metric], levels = unname(metric_labels))
+      ) %>%
+      group_by(sample_id, metric, metric_label) %>%
+      summarise(avg_value = mean(value, na.rm = TRUE), .groups = "drop") %>%
+      filter(!is.nan(avg_value))
+    
+    validate(
+      need(nrow(aln) > 0, "No alignment metric data pass the current filters.")
+    )
+    
+    ggplot(aln, aes(x = sample_id, y = avg_value, fill = sample_id)) +
+      geom_col(show.legend = FALSE, width = 0.65) +
+      geom_text(aes(label = round(avg_value, 3)), vjust = -0.4, size = 3.5) +
+      facet_wrap(~ metric_label, scales = "free_y", ncol = 1) +
+      scale_fill_manual(values = pal, limits = sel_samples, drop = FALSE) +
+      labs(
+        title = plot_title_or_default(
+          input$alignment_metrics_title,
+          "Average Alignment Metrics for Filtered Taxa"
+        ),
+        x = "Sample",
+        y = "Average value",
+        caption = plot_caption_or_null()
+      ) +
+      theme_minimal() +
+      theme(
+        axis.text.x = element_text(angle = 45, hjust = 1),
+        plot.title = element_text(hjust = 0.5),
+        plot.caption = element_text(hjust = 0, size = 8),
+        strip.text = element_text(face = "bold")
+      ) +
+      scale_y_continuous(expand = expansion(mult = c(0, 0.15)))
+  })
+  
+  output$alignmentMetricsPlot <- renderPlot({
+    alignment_metrics_plot_obj()
+  })
+  
+  output$alignmentMetricsStats <- renderPrint({
+    req(df_long(), filtered_data(), input$selected_samples, input$min_reads)
+    
+    metric_cols <- c("nm_avg", "as_avg", "xm_avg")
+    
+    if (!all(metric_cols %in% names(df_long()))) {
+      cat("Alignment metric columns nm_avg, as_avg, and xm_avg were not found.\n")
+      return()
+    }
+    
+    metric_labels <- c(
+      nm_avg = "Edit Distance (nm_avg)",
+      as_avg = "Alignment Score (as_avg)",
+      xm_avg = "Mismatches (xm_avg)"
+    )
+    
+    sel_taxids <- filtered_data()$taxid_at_target_level
+    sel_samples <- intersect(input$selected_samples, samples())
+    thr <- input$min_reads
+    
+    all_metrics <- df_long() %>%
+      filter(sample_id %in% sel_samples, read_count >= thr) %>%
+      select(all_of(metric_cols)) %>%
+      pivot_longer(
+        cols = all_of(metric_cols),
+        names_to = "metric",
+        values_to = "value"
+      ) %>%
+      mutate(value = suppressWarnings(as.numeric(value))) %>%
+      group_by(metric) %>%
+      summarise(avg_all_taxa = mean(value, na.rm = TRUE), .groups = "drop")
+    
+    selected_metrics <- df_long() %>%
+      filter(
+        taxid_at_target_level %in% sel_taxids,
+        sample_id %in% sel_samples,
+        read_count >= thr
+      ) %>%
+      select(all_of(metric_cols)) %>%
+      pivot_longer(
+        cols = all_of(metric_cols),
+        names_to = "metric",
+        values_to = "value"
+      ) %>%
+      mutate(value = suppressWarnings(as.numeric(value))) %>%
+      group_by(metric) %>%
+      summarise(avg_selected_taxa = mean(value, na.rm = TRUE), .groups = "drop")
+    
+    stats <- full_join(selected_metrics, all_metrics, by = "metric") %>%
+      mutate(metric_label = metric_labels[metric]) %>%
+      select(metric_label, avg_selected_taxa, avg_all_taxa)
+    
+    for (i in seq_len(nrow(stats))) {
+      cat(stats$metric_label[i], "\n")
+      cat("  Average Selected Taxa:", round(stats$avg_selected_taxa[i], 4), "\n")
+      cat("  Average All Taxa:     ", round(stats$avg_all_taxa[i], 4), "\n\n")
+    }
   })
   
   output$damageStats <- renderPrint({
@@ -1476,6 +1645,13 @@ server <- function(input, output, session) {
     filename = function() paste0("damage_plot_", Sys.Date(), ".png"),
     content = function(file) {
       ggsave(file, plot = damage_plot_obj(), dpi = 300, width = 13, height = 8)
+    }
+  )
+  
+  output$download_alignment_metrics <- downloadHandler(
+    filename = function() paste0("alignment_metrics_plot_", Sys.Date(), ".png"),
+    content = function(file) {
+      ggsave(file, plot = alignment_metrics_plot_obj(), dpi = 300, width = 13, height = 10)
     }
   )
 }
